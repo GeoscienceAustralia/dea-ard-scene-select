@@ -25,6 +25,8 @@ from scene_select.check_ancillary import (
     AncillaryFiles,
     DEFAULT_VIIRS_I_PATH,
     DEFAULT_VIIRS_M_PATH,
+    DEFAULT_VIIRS_I_SECONDARY_PATH,
+    DEFAULT_VIIRS_M_SECONDARY_PATH,
     DEFAULT_USE_VIIRS_AFTER,
 )
 from scene_select.dass_logs import LOGGER, LogMainFunction
@@ -440,6 +442,8 @@ def l1_filter(
     brdfdir: Path,
     i_viirsdir: Path,
     m_viirsdir: Path,
+    i_viirs_secondary_dir: Path,
+    m_viirs_secondary_dir: Path,
     use_viirs_after: datetime.datetime,
     wvdir: Path,
     region_codes: Dict,
@@ -480,6 +484,8 @@ def l1_filter(
         brdf_dir=brdfdir,
         viirs_i_path=i_viirsdir,
         viirs_m_path=m_viirsdir,
+        viirs_i_secondary_path=i_viirs_secondary_dir,
+        viirs_m_secondary_path=m_viirs_secondary_dir,
         wv_dir=wvdir,
         use_viirs_after=use_viirs_after,
     )
@@ -639,6 +645,8 @@ def l1_scenes_to_process(
     brdfdir: Path,
     i_viirsdir: Path,
     m_viirsdir: Path,
+    i_viirs_secondary_dir: Path,
+    m_viirs_secondary_dir: Path,
     wvdir: Path,
     use_viirs_after: datetime.datetime,
     region_codes: Dict,
@@ -669,6 +677,8 @@ def l1_scenes_to_process(
                 brdfdir=brdfdir,
                 i_viirsdir=i_viirsdir,
                 m_viirsdir=m_viirsdir,
+                i_viirs_secondary_dir=i_viirs_secondary_dir,
+                m_viirs_secondary_dir=m_viirs_secondary_dir,
                 use_viirs_after=use_viirs_after,
                 wvdir=wvdir,
                 region_codes=region_codes,
@@ -751,6 +761,18 @@ def l1_scenes_to_process(
     type=click.Path(file_okay=False),
     help="The home directory of VIIRS data, band M.",
     default=DEFAULT_VIIRS_M_PATH,
+)
+@click.option(
+    "--i-viirs-secondary-dir",
+    type=click.Path(file_okay=False),
+    help="The home directory of backup VIIRS data, band I.",
+    default=DEFAULT_VIIRS_I_SECONDARY_PATH,
+)
+@click.option(
+    "--m-viirs-secondary-dir",
+    type=click.Path(file_okay=False),
+    help="The home directory of backup VIIRS data, band M.",
+    default=DEFAULT_VIIRS_M_SECONDARY_PATH,
 )
 @click.option(
     "--use-viirs-after",
@@ -893,6 +915,8 @@ def scene_select(
     brdfdir: str,
     i_viirsdir: str,
     m_viirsdir: str,
+    i_viirs_secondary_dir: str,
+    m_viirs_secondary_dir: str,
     use_viirs_after: datetime.datetime,
     wvdir: str,
     stop_logging: bool,
@@ -967,6 +991,8 @@ def scene_select(
             brdfdir=Path(brdfdir).resolve(),
             i_viirsdir=Path(i_viirsdir).resolve(),
             m_viirsdir=Path(m_viirsdir).resolve(),
+            i_viirs_secondary_dir=Path(i_viirs_secondary_dir).resolve(),
+            m_viirs_secondary_dir=Path(m_viirs_secondary_dir).resolve(),
             use_viirs_after=use_viirs_after,
             wvdir=Path(wvdir).resolve(),
             region_codes=load_aoi(allowed_codes),

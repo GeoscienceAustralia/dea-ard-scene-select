@@ -128,3 +128,20 @@ def test_ancillaryfiles_actual():
     ancill_there, msg = af_ob.ancillary_files(a_dt)
     assert not ancill_there
     assert "year" in msg
+
+
+def test_viirs_secondary():
+    af_ob = AncillaryFiles(
+        viirs_i_path=VIIRS_I_TEST_DIR,
+        viirs_m_path=VIIRS_M_TEST_DIR,
+        viirs_m_secondary_path=VIIRS_I_TEST_DIR,
+        brdf_dir=BRDF_TEST_DIR,
+        wv_dir=WV_TEST_DIR,
+    )
+    ancill_there, msg = af_ob.check_viirs("2020.08.02")
+    assert ancill_there
+    assert msg == ""
+
+    ancill_there, msg = af_ob.check_viirs("2020.08.03")
+    assert not ancill_there
+    assert msg != ""

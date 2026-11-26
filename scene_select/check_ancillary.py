@@ -19,9 +19,11 @@ import re
 LOG = structlog.get_logger()
 MODIS_START_DATE = datetime.datetime(2002, 7, 1)
 DEFAULT_MODIS_DIR = "/g/data/v10/eoancillarydata-2/BRDF/MCD43A1.061"
-DEFAULT_VIIRS_I_PATH = "/g/data/v10/eoancillarydata-2/BRDF/VNP43IA1.001"  # viirs_i_path
-DEFAULT_VIIRS_M_PATH = "/g/data/v10/eoancillarydata-2/BRDF/VNP43MA1.001"  # viirs_m_path
-DEFAULT_USE_VIIRS_AFTER = datetime.datetime(2099, 9, 9)
+DEFAULT_VIIRS_I_PATH = "/g/data/v10/eoancillarydata-2/BRDF/VJ243IA1.002"  # viirs_i_path
+DEFAULT_VIIRS_M_PATH = "/g/data/v10/eoancillarydata-2/BRDF/VJ243MA1.002"  # viirs_m_path
+DEFAULT_VIIRS_I_SECONDARY_PATH = "/g/data/v10/eoancillarydata-2/BRDF/VJ143IA1.002"
+DEFAULT_VIIRS_M_SECONDARY_PATH = "/g/data/v10/eoancillarydata-2/BRDF/VJ143MA1.002"
+DEFAULT_USE_VIIRS_AFTER = datetime.datetime(2026, 11, 30)
 WV_DIR = "/g/data/v10/eoancillarydata-2/water_vapour"
 WV_FMT = "pr_wtr.eatm.{year}.*.h5"
 WV_PATTERN = r"pr_wtr\.eatm\.\d{4}\.(\d{4}-\d{2}-\d{2}-\d{2})\.h5"
@@ -78,6 +80,8 @@ class AncillaryFiles:
         wv_dir=WV_DIR,
         viirs_i_path=DEFAULT_VIIRS_I_PATH,
         viirs_m_path=DEFAULT_VIIRS_M_PATH,
+        viirs_i_secondary_path=DEFAULT_VIIRS_I_SECONDARY_PATH,
+        viirs_m_secondary_path=DEFAULT_VIIRS_M_SECONDARY_PATH,
         use_viirs_after=DEFAULT_USE_VIIRS_AFTER,
         wv_days_tolerance=1,
     ):
@@ -85,6 +89,8 @@ class AncillaryFiles:
         self.wv_path = Path(wv_dir)  # water_vapour_dir
         self.viirs_i_path = Path(viirs_i_path)
         self.viirs_m_path = Path(viirs_m_path)
+        self.viirs_i_secondary_path = Path(viirs_i_secondary_path)
+        self.viirs_m_secondary_path = Path(viirs_m_secondary_path)
         self.use_viirs_after = use_viirs_after
         self.max_tolerance = -datetime.timedelta(days=wv_days_tolerance)
 
@@ -101,8 +107,12 @@ class AncillaryFiles:
             return False, f"MODIS BRDF data for {ymd} does not exist."
 
     def check_viirs(self, ymd):
-        if self.brdf_day_exists(ymd, self.viirs_i_path) and self.brdf_day_exists(
-            ymd, self.viirs_m_path
+        if all(
+            self.brdf_day_exists(ymd, primary) or self.brdf_day_exists(ymd, secondary)
+            for primary, secondary in (
+                (self.viirs_i_path, self.viirs_i_secondary_path),
+                (self.viirs_m_path, self.viirs_m_secondary_path),
+            )
         ):
             return True, ""
         else:
@@ -151,7 +161,7 @@ class AncillaryFiles:
             ymd = acquisition_datetime.strftime("%Y.%m.%d")
             if acquisition_datetime < MODIS_START_DATE:
                 return True, ""
-            elif acquisition_datetime < self.use_viirs_after:
+            elif acquisition_datetime.date() <= self.use_viirs_after.date():
                 return self.check_modis(ymd)
             else:
                 # use viirs
