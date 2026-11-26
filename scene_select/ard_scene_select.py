@@ -23,6 +23,7 @@ from scene_select.check_ancillary import (
     DEFAULT_MODIS_DIR,
     WV_DIR,
     AncillaryFiles,
+    brdf_tiles,
     DEFAULT_VIIRS_I_PATH,
     DEFAULT_VIIRS_M_PATH,
     DEFAULT_VIIRS_I_SECONDARY_PATH,
@@ -558,7 +559,9 @@ def l1_filter(
                 temp_logger.debug(SCENEREMOVED, **kwargs)
                 continue
 
-            ancill_there, msg = ancillary_ob.ancillary_files(l1_dataset.time.end)
+            ancill_there, msg = ancillary_ob.ancillary_files(
+                l1_dataset.time.end, brdf_tiles(l1_dataset.extent)
+            )
             # Continue here if a maturity level of final cannot be produced
             # since the ancillary files are not there
             if filter_ancillary(

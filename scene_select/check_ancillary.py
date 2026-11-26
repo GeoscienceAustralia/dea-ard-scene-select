@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import datetime
+import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,6 +29,12 @@ WV_DIR = "/g/data/v10/eoancillarydata-2/water_vapour"
 WV_FMT = "pr_wtr.eatm.{year}.*.h5"
 WV_PATTERN = r"pr_wtr\.eatm\.\d{4}\.(\d{4}-\d{2}-\d{2}-\d{2})\.h5"
 S3_BUCKET = os.environ.get("S3_BUCKET")
+SINUSOIDAL = "+proj=sinu +lon_0=0 +x_0=0 +y_0=0 +R=6371007.181 +units=m +no_defs"
+TILE_SIZE = math.pi * 6371007.181 / 18
+PRODUCED_BRDF_TILES = frozenset(
+    {f"h{h}v{v:02d}" for h in range(27, 33) for v in range(9, 14)} - {"h27v13", "h32v13"}
+    | {"h22v14", "h27v14"}
+)
 
 S3_CLIENT = None
 if S3_BUCKET:
@@ -95,30 +102,32 @@ class AncillaryFiles:
         self.max_tolerance = -datetime.timedelta(days=wv_days_tolerance)
 
     @lru_cache(maxsize=20000)
-    def brdf_day_exists(self, ymd, base_path):
+    def brdf_day_tiles(self, ymd, base_path):
         brdf_day_of_interest = base_path.joinpath(ymd)
         LOG.debug(f"Searching for folder  {brdf_day_of_interest}")
-        return self._dir_exists(brdf_day_of_interest)
+        return frozenset(
+            name.split(".")[2]
+            for name in self._list_dir(brdf_day_of_interest)
+            if name.endswith(".h5") and not name.startswith(".")
+        )
 
-    def check_modis(self, ymd):
-        if self.brdf_day_exists(ymd, self.brdf_path):
+    def check_modis(self, ymd, tiles):
+        missing = tiles - self.brdf_day_tiles(ymd, self.brdf_path)
+        if not missing:
             return True, ""
         else:
-            return False, f"MODIS BRDF data for {ymd} does not exist."
+            return False, f"MODIS BRDF data for {ymd} is missing tiles {sorted(missing)}."
 
-    def check_viirs(self, ymd):
-        if all(
-            self.brdf_day_exists(ymd, primary) or self.brdf_day_exists(ymd, secondary)
-            for primary, secondary in (
-                (self.viirs_i_path, self.viirs_i_secondary_path),
-                (self.viirs_m_path, self.viirs_m_secondary_path),
-            )
-        ):
+    def check_viirs(self, ymd, tiles):
+        missing = (tiles - self.brdf_day_tiles(ymd, self.viirs_i_path)) | (
+            tiles - self.brdf_day_tiles(ymd, self.viirs_m_path)
+        )
+        if not missing:
             return True, ""
         else:
-            return False, f"VIIRS BRDF data for {ymd} does not exist."
+            return False, f"VIIRS BRDF data for {ymd} is missing tiles {sorted(missing)}."
 
-    def ancillary_files(self, acquisition_datetime):
+    def ancillary_files(self, acquisition_datetime, tiles):
         a_year = acquisition_datetime.year
         s = str(self.wv_path).lstrip("/")
         files = _S3FS.glob(
@@ -162,25 +171,37 @@ class AncillaryFiles:
             if acquisition_datetime < MODIS_START_DATE:
                 return True, ""
             elif acquisition_datetime.date() <= self.use_viirs_after.date():
-                return self.check_modis(ymd)
+                return self.check_modis(ymd, tiles)
             else:
                 # use viirs
-                return self.check_viirs(ymd)
+                return self.check_viirs(ymd, tiles)
         
     def _to_s3_key(self, path: Path) -> str:
         # Remove the leading slash if present.
         return str(path).lstrip("/")
 
 
-    def _dir_exists(self, path: Path) -> bool:
+    def _list_dir(self, path: Path) -> list:
         """List children of the given path, either locally or in S3, depending on configuration."""
         if S3_CLIENT:
-            s3_path = self._to_s3_key(path)
+            s3_path = self._to_s3_key(path) + "/"
             LOG.debug(f"Listing S3 path at {s3_path}")
             response = S3_CLIENT.list_objects_v2(Bucket=S3_BUCKET, Prefix=s3_path)
-            return response.get("KeyCount", 0) > 0
+            return [Path(obj["Key"]).name for obj in response.get("Contents", [])]
+        elif path.is_dir():
+            return os.listdir(path)
         else:
-            return path.is_dir()
+            return []
+
+
+def brdf_tiles(extent):
+    left, bottom, right, top = extent.to_crs(SINUSOIDAL).boundingbox
+    return PRODUCED_BRDF_TILES & {
+        f"h{h:02d}v{v:02d}"
+        for h in range(math.floor(left / TILE_SIZE) + 18, math.floor(right / TILE_SIZE) + 19)
+        for v in range(math.floor(-top / TILE_SIZE) + 9, math.floor(-bottom / TILE_SIZE) + 10)
+    }
+
 
 if __name__ == "__main__":
     pass
